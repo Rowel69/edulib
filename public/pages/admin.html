@@ -1,0 +1,399 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>EduLib — Admin</title>
+<link rel="stylesheet" href="/css/style.css">
+<style>
+.form-row{display:grid;grid-template-columns:1fr 1fr;gap:.85rem}
+@media(max-width:620px){.form-row{grid-template-columns:1fr}}
+.add-book-panel{background:#fff;border-radius:var(--radius-lg);border:1px solid var(--gray3);padding:1.5rem;margin-bottom:1.5rem}
+.add-book-panel h3{font-size:.95rem;font-family:'DM Sans',sans-serif;font-weight:600;color:var(--green-dark);margin-bottom:1.1rem}
+
+/* Student modal */
+.student-modal .modal-box{width:700px;max-width:98vw}
+.ledger-table{width:100%;border-collapse:collapse;margin-top:.5rem;font-size:.83rem}
+.ledger-table th{background:var(--green-pale);color:var(--green-dark);padding:.5rem .75rem;text-align:left;font-size:.72rem;text-transform:uppercase;letter-spacing:.5px;border-bottom:1px solid var(--green-border)}
+.ledger-table td{padding:.55rem .75rem;border-bottom:1px solid var(--gray2);vertical-align:middle}
+.ledger-table tr:last-child td{border-bottom:none}
+.status-issued{background:#e8f0fe;color:var(--blue);padding:2px 8px;border-radius:20px;font-size:.7rem;font-weight:600}
+.status-returned{background:var(--green-light);color:var(--green-dark);padding:2px 8px;border-radius:20px;font-size:.7rem;font-weight:600}
+.status-lost{background:#fee2e0;color:var(--red);padding:2px 8px;border-radius:20px;font-size:.7rem;font-weight:600}
+.student-name-btn{background:none;border:none;cursor:pointer;font-family:'DM Sans',sans-serif;font-weight:600;color:var(--green);text-decoration:underline;font-size:.85rem;padding:0;text-align:left}
+.student-name-btn:hover{color:var(--green-mid)}
+.info-row{display:flex;gap:1.5rem;flex-wrap:wrap;margin-bottom:1.25rem;padding:1rem;background:var(--green-pale);border-radius:var(--radius);border:1px solid var(--green-border)}
+.info-item{text-align:center;min-width:60px}
+.info-item .val{font-size:1.4rem;font-weight:700;color:var(--green);font-family:'Playfair Display',serif}
+.info-item .lbl{font-size:.68rem;color:var(--text3);text-transform:uppercase;letter-spacing:.4px}
+</style>
+</head>
+<body>
+<div id="navbar-placeholder"></div>
+
+<div class="page-hero">
+  <h2>Admin Dashboard 🛠️</h2>
+  <p>Manage the school library catalogue and monitor student activity</p>
+</div>
+
+<div class="page-tabs">
+  <button class="tab-btn active" id="tab-overview" onclick="switchTab('overview')">📊 Overview</button>
+  <button class="tab-btn" id="tab-books" onclick="switchTab('books')">📚 Manage Books</button>
+  <button class="tab-btn" id="tab-students" onclick="switchTab('students')">👥 Students</button>
+</div>
+
+<!-- OVERVIEW -->
+<div class="page-content" id="view-overview">
+  <div class="stat-grid" id="stat-grid"></div>
+  <div class="card">
+    <div class="card-header">
+      <h3>📋 Recent Activity</h3>
+      <span class="badge badge-green" id="log-count">0 entries</span>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Student</th><th>Book</th><th>Action</th><th>Date</th></tr></thead>
+        <tbody id="activity-table"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- MANAGE BOOKS -->
+<div class="page-content" id="view-books" style="display:none">
+  <div class="add-book-panel">
+    <h3>➕ Add New Book</h3>
+    <div class="form-row">
+      <div class="form-group"><label>Title</label><input class="form-control" id="ab-title" type="text" placeholder="Book title"></div>
+      <div class="form-group"><label>Author</label><input class="form-control" id="ab-author" type="text" placeholder="Author name"></div>
+    </div>
+    <div class="form-row">
+      <div class="form-group"><label>Genre</label>
+        <select class="form-control" id="ab-genre">
+          <option>Fiction</option><option>English Literature</option><option>Fantasy</option>
+          <option>Science Fiction</option><option>Mystery</option><option>History</option>
+          <option>Science</option><option>Biography</option><option>Self-Help</option>
+          <option>Adventure</option><option>Romance</option><option>Horror</option>
+          <option>Philosophy</option><option>CBSE Guide</option><option>Mathematics</option>
+          <option>Physics</option><option>Chemistry</option><option>Biology</option>
+          <option>Social Studies</option>
+        </select>
+      </div>
+      <div class="form-group"><label>Year Published</label><input class="form-control" id="ab-year" type="number" placeholder="2024" min="1800" max="2099"></div>
+    </div>
+    <div class="form-row">
+      <div class="form-group"><label>Emoji Cover</label><input class="form-control" id="ab-emoji" type="text" placeholder="📖" maxlength="4"></div>
+      <div class="form-group"><label>Description</label><input class="form-control" id="ab-desc" type="text" placeholder="Short one-line description"></div>
+    </div>
+    <button class="btn btn-green" onclick="addBook()">Add Book to Library</button>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <h3>All Books</h3>
+      <span class="badge badge-count" id="books-count">0</span>
+    </div>
+    <div class="filter-row" style="padding:.75rem 1.25rem;border-bottom:1px solid var(--gray3);margin-bottom:0">
+      <div class="search-wrap" style="max-width:300px">
+        <span class="search-icon">🔍</span>
+        <input type="text" id="admin-search" placeholder="Search books…" oninput="renderBooks()">
+      </div>
+      <select class="form-control" id="admin-genre" style="width:auto;min-width:130px" onchange="renderBooks()">
+        <option value="">All Genres</option>
+      </select>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Title</th><th>Author</th><th>Genre</th><th>Status</th><th>Rating</th><th>Actions</th></tr></thead>
+        <tbody id="books-table"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- STUDENTS -->
+<div class="page-content" id="view-students" style="display:none">
+  <div class="card">
+    <div class="card-header"><h3>Student Accounts</h3><span class="badge badge-count" id="students-count">0</span></div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>ID</th><th>Name</th><th>Credits</th><th>Issued</th><th>History</th><th>Reviews</th><th>Reserve</th><th>Status</th><th>Actions</th></tr></thead>
+        <tbody id="students-table"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- STUDENT DETAIL MODAL -->
+<div class="modal-bg student-modal" id="student-modal">
+  <div class="modal-box">
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:1rem">
+      <div>
+        <h3 id="modal-student-name">Student Name</h3>
+        <p class="modal-sub" id="modal-student-id"></p>
+      </div>
+      <button class="btn btn-ghost btn-sm" onclick="closeStudentModal()">✕ Close</button>
+    </div>
+
+    <div class="info-row" id="modal-info-row"></div>
+
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:.75rem">
+      <strong style="font-size:.9rem">📋 Issue History</strong>
+      <span id="modal-block-badge"></span>
+    </div>
+
+    <div style="overflow-x:auto;max-height:320px;overflow-y:auto">
+      <table class="ledger-table">
+        <thead><tr><th>Book</th><th>Issued On</th><th>Returned On</th><th>Status</th></tr></thead>
+        <tbody id="modal-ledger"></tbody>
+      </table>
+    </div>
+
+    <div class="modal-actions" style="margin-top:1.25rem">
+      <button class="btn btn-ghost" onclick="closeStudentModal()">Close</button>
+      <button class="btn" id="modal-block-btn" onclick="toggleBlock()"></button>
+    </div>
+  </div>
+</div>
+
+<div id="toast"></div>
+<script src="/js/app.js"></script>
+<script>
+const user = requireAuth('admin');
+injectNavbar(user);
+
+let books = [], activityLog = [], students = [];
+let currentTab = 'overview';
+let modalStudentId = null;
+
+async function loadAll() {
+  const d = await api('/api/data');
+  books = d.books;
+  activityLog = d.activityLog;
+  students = await api('/api/admin/students');
+  renderCurrentTab();
+}
+
+function switchTab(t) {
+  currentTab = t;
+  ['overview','books','students'].forEach(v => {
+    document.getElementById('view-'+v).style.display = v===t?'block':'none';
+    document.getElementById('tab-'+v).classList.toggle('active', v===t);
+  });
+  renderCurrentTab();
+}
+function renderCurrentTab() {
+  if(currentTab==='overview') renderOverview();
+  if(currentTab==='books') { populateAdminGenreFilter(); renderBooks(); }
+  if(currentTab==='students') renderStudents();
+}
+
+// ── OVERVIEW ────────────────────────────────────────────
+function renderOverview() {
+  const totalIssued = books.filter(b=>b.issuedBy).length;
+  const totalLost   = books.filter(b=>b.lost).length;
+  const totalReserved = books.filter(b=>b.reservedBy).length;
+  const totalReviews = students.reduce((s,a)=>s+Object.keys(a.reviews||{}).length,0);
+  const blocked = students.filter(s=>s.blocked).length;
+  document.getElementById('stat-grid').innerHTML = [
+    ['📚', books.filter(b=>!b.lost).length, 'Total Books'],
+    ['✅', books.filter(b=>!b.issuedBy&&!b.lost).length, 'Available'],
+    ['📥', totalIssued, 'Currently Issued'],
+    ['🔖', totalReserved, 'Reserved'],
+    ['⭐', totalReviews, 'Total Reviews'],
+    ['👥', students.length, 'Students'],
+    ['🚫', blocked, 'Blocked Students'],
+    ['💀', totalLost, 'Lost Books'],
+  ].map(([icon,num,lbl])=>`<div class="stat-card"><div class="stat-num">${num}</div><div class="stat-lbl">${icon} ${lbl}</div></div>`).join('');
+
+  document.getElementById('log-count').textContent = activityLog.length + ' entries';
+  const tbody = document.getElementById('activity-table');
+  if (!activityLog.length) {
+    tbody.innerHTML = '<tr><td colspan="4" style="text-align:center;padding:2rem;color:var(--text3)">No activity yet</td></tr>';
+    return;
+  }
+  tbody.innerHTML = activityLog.slice(0,30).map(a=>`<tr>
+    <td><strong>${a.studentId}</strong></td>
+    <td>${a.bookTitle}</td>
+    <td><span class="badge badge-green">${a.action}</span></td>
+    <td style="color:var(--text3)">${a.date}</td>
+  </tr>`).join('');
+}
+
+// ── BOOKS ───────────────────────────────────────────────
+function populateAdminGenreFilter() {
+  const genres = [...new Set(books.map(b=>b.genre))].sort();
+  document.getElementById('admin-genre').innerHTML = '<option value="">All Genres</option>' + genres.map(g=>`<option value="${g}">${g}</option>`).join('');
+}
+
+function renderBooks() {
+  const q = (document.getElementById('admin-search').value||'').toLowerCase();
+  const genre = document.getElementById('admin-genre').value;
+  const filtered = books.filter(b=>{
+    const mq = !q||(b.title.toLowerCase().includes(q)||b.author.toLowerCase().includes(q));
+    const mg = !genre||b.genre===genre;
+    return mq&&mg;
+  });
+  document.getElementById('books-count').textContent = books.length;
+  document.getElementById('books-table').innerHTML = !filtered.length
+    ? '<tr><td colspan="6" style="text-align:center;padding:2rem;color:var(--text3)">No books found</td></tr>'
+    : filtered.map(b=>`<tr style="${b.lost?'opacity:.55':''}">
+        <td><strong>${b.emoji||'📖'} ${b.title}</strong>${b.lost?' <span class="badge" style="background:#fee2e0;color:var(--red)">LOST</span>':''}</td>
+        <td style="color:var(--text2)">${b.author}</td>
+        <td><span class="badge badge-green">${b.genre}</span></td>
+        <td>${b.lost
+          ?'<span class="badge" style="background:#fee2e0;color:var(--red)">Lost</span>'
+          :b.issuedBy
+            ?`<span class="badge" style="background:#fff8e1;color:var(--amber)">Issued → ${b.issuedBy}</span>`
+            :'<span class="badge badge-green">Available</span>'}</td>
+        <td>${b.reviewCount>0?`<span style="color:#f59e0b">${'★'.repeat(Math.round(b.rating))}</span> ${b.rating.toFixed(1)}`:'—'}</td>
+        <td style="display:flex;gap:.4rem;flex-wrap:wrap">
+          ${!b.lost?`<button class="btn btn-sm" style="background:#fee2e0;color:var(--red);border:1px solid #fbbbb7" onclick="markLost('${b.id}')">📛 Mark Lost</button>`:''}
+          <button class="btn btn-danger btn-sm" onclick="deleteBook('${b.id}')">Delete</button>
+        </td>
+      </tr>`).join('');
+}
+
+async function addBook() {
+  const title = document.getElementById('ab-title').value.trim();
+  const author = document.getElementById('ab-author').value.trim();
+  if (!title||!author) return toast('Title and Author are required','error');
+  const r = await api('/api/admin/add-book', {
+    title, author,
+    genre: document.getElementById('ab-genre').value,
+    year: parseInt(document.getElementById('ab-year').value)||2024,
+    emoji: document.getElementById('ab-emoji').value.trim()||'📖',
+    desc: document.getElementById('ab-desc').value.trim(),
+  });
+  if (!r.ok) return toast('Failed to add book','error');
+  ['ab-title','ab-author','ab-year','ab-emoji','ab-desc'].forEach(id=>document.getElementById(id).value='');
+  toast(`"${title}" added ✅`);
+}
+
+async function deleteBook(id) {
+  const b = books.find(x=>x.id===id);
+  if (!confirm(`Delete "${b?.title}"? This cannot be undone.`)) return;
+  const r = await api('/api/admin/delete-book',{bookId:id});
+  if (!r.ok) return toast(r.error||'Cannot delete this book','error');
+  toast(`"${b?.title}" removed`,'amber');
+}
+
+async function markLost(id) {
+  const b = books.find(x=>x.id===id);
+  if (!confirm(`Mark "${b?.title}" as LOST?\n\nThis will:\n• Remove it from circulation\n• Block the student who has it (if any)`)) return;
+  const r = await api('/api/admin/mark-lost',{bookId:id});
+  if (!r.ok) return toast('Error marking book as lost','error');
+  toast(`"${b?.title}" marked as LOST 📛`,'amber');
+}
+
+// ── STUDENTS ────────────────────────────────────────────
+function renderStudents() {
+  document.getElementById('students-count').textContent = students.length;
+  document.getElementById('students-table').innerHTML = !students.length
+    ? '<tr><td colspan="9" style="text-align:center;padding:2rem;color:var(--text3)">No students</td></tr>'
+    : students.map(s=>`<tr style="${s.blocked?'background:#fff5f5':''}">
+        <td><code style="font-size:.82rem;color:var(--text2)">${s.id}</code></td>
+        <td><button class="student-name-btn" onclick="openStudentModal('${s.id}')">${s.name}</button></td>
+        <td><span style="color:var(--green);font-weight:700">${s.credits}</span></td>
+        <td>${(s.issued||[]).length}</td>
+        <td>${(s.history||[]).length}</td>
+        <td>${Object.keys(s.reviews||{}).length}</td>
+        <td>${s.credits>=65?'<span class="badge badge-green">✅</span>':'<span class="badge badge-gray">🔒</span>'}</td>
+        <td>${s.blocked
+          ?'<span class="badge" style="background:#fee2e0;color:var(--red)">🚫 Blocked</span>'
+          :'<span class="badge badge-green">✅ Active</span>'}</td>
+        <td style="display:flex;gap:.4rem">
+          <button class="btn btn-sm" style="background:#e8f0fe;color:var(--blue);border:1px solid #c5d5fa" onclick="openStudentModal('${s.id}')">View History</button>
+          ${s.blocked
+            ?`<button class="btn btn-sm btn-green" onclick="blockStudent('${s.id}',false)">Unblock</button>`
+            :`<button class="btn btn-sm btn-danger" onclick="blockStudent('${s.id}',true)">Block</button>`}
+        </td>
+      </tr>`).join('');
+}
+
+async function blockStudent(id, blocked) {
+  const s = students.find(x=>x.id===id);
+  const action = blocked ? 'block' : 'unblock';
+  if (!confirm(`Are you sure you want to ${action} ${s?.name}?`)) return;
+  await api('/api/admin/block-student',{userId:id,blocked});
+  toast(`${s?.name} has been ${blocked?'blocked':'unblocked'}`,'amber');
+}
+
+// ── STUDENT MODAL ────────────────────────────────────────
+async function openStudentModal(id) {
+  modalStudentId = id;
+  const r = await api(`/api/admin/student/${id}`);
+  if (!r.ok) return toast('Could not load student data','error');
+  const s = r.user;
+
+  document.getElementById('modal-student-name').textContent = s.name;
+  document.getElementById('modal-student-id').textContent = `ID: ${s.id}`;
+
+  document.getElementById('modal-info-row').innerHTML = [
+    [s.credits, 'Credits'],
+    [(s.issued||[]).length, 'Issued Now'],
+    [(s.history||[]).length, 'Total Issued'],
+    [Object.keys(s.reviews||{}).length, 'Reviews'],
+    [(s.reserved||[]).length, 'Reserved'],
+  ].map(([val,lbl])=>`<div class="info-item"><div class="val">${val}</div><div class="lbl">${lbl}</div></div>`).join('');
+
+  const blockBadge = document.getElementById('modal-block-badge');
+  const blockBtn = document.getElementById('modal-block-btn');
+  if (s.blocked) {
+    blockBadge.innerHTML = '<span class="badge" style="background:#fee2e0;color:var(--red)">🚫 Account Blocked</span>';
+    blockBtn.className = 'btn btn-green';
+    blockBtn.textContent = 'Unblock Student';
+  } else {
+    blockBadge.innerHTML = '<span class="badge badge-green">✅ Account Active</span>';
+    blockBtn.className = 'btn btn-danger';
+    blockBtn.textContent = '🚫 Block Student';
+  }
+
+  const ledger = s.issueLedger || [];
+  const tbody = document.getElementById('modal-ledger');
+  if (!ledger.length) {
+    tbody.innerHTML = '<tr><td colspan="4" style="text-align:center;padding:1.5rem;color:var(--text3)">No issue history yet</td></tr>';
+  } else {
+    tbody.innerHTML = ledger.map(e=>`<tr>
+      <td><strong>${e.bookEmoji||'📖'} ${e.bookTitle}</strong></td>
+      <td>${e.issueDate||'—'}</td>
+      <td>${e.returnDate||'<span style="color:var(--amber)">Not returned</span>'}</td>
+      <td><span class="status-${e.status||'issued'}">${(e.status||'issued').toUpperCase()}</span></td>
+    </tr>`).join('');
+  }
+
+  document.getElementById('student-modal').classList.add('open');
+}
+
+function closeStudentModal() {
+  document.getElementById('student-modal').classList.remove('open');
+  modalStudentId = null;
+}
+
+async function toggleBlock() {
+  if (!modalStudentId) return;
+  const s = students.find(x=>x.id===modalStudentId);
+  if (!s) return;
+  const newBlocked = !s.blocked;
+  if (!confirm(`${newBlocked?'Block':'Unblock'} ${s.name}?`)) return;
+  await api('/api/admin/block-student',{userId:modalStudentId,blocked:newBlocked});
+  closeStudentModal();
+  toast(`${s.name} ${newBlocked?'blocked':'unblocked'}`,'amber');
+}
+
+// ── WebSocket ────────────────────────────────────────────
+wsConnect();
+wsOn('BOOKS_UPDATE', payload => {
+  books = payload.books;
+  activityLog = payload.activityLog;
+  renderCurrentTab();
+});
+wsOn('USER_UPDATE', async () => {
+  students = await api('/api/admin/students');
+  renderCurrentTab();
+});
+
+loadAll();
+</script>
+</body>
+</html>

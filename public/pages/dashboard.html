@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>EduLib — Dashboard</title>
+<link rel="stylesheet" href="/css/style.css">
+<style>
+.blocked-banner{background:#c0392b;color:#fff;padding:1rem 2rem;display:flex;align-items:center;gap:1rem;font-weight:500}
+.blocked-banner span{font-size:1.4rem}
+.lost-banner{background:#7d3c98;color:#fff;padding:1rem 2rem;display:flex;align-items:center;gap:1rem;font-weight:500}
+</style>
+</head>
+<body>
+<div id="navbar-placeholder"></div>
+<div id="blocked-banner" style="display:none" class="blocked-banner">
+  <span>🚫</span>
+  <div>
+    <strong>Your account has been blocked.</strong>
+    <span style="font-size:.9rem;opacity:.9"> — You cannot issue or reserve books. Please speak to the librarian to resolve this.</span>
+  </div>
+</div>
+
+<div class="page-hero" id="hero">
+  <h2>Welcome back, <span id="hero-name"></span> 👋</h2>
+  <p>Explore, issue, and discover books from your school library</p>
+  <div class="hero-chips">
+    <div class="hero-chip"><div class="num" id="h-issued">0</div><div class="lbl">Issued</div></div>
+    <div class="hero-chip"><div class="num" id="h-credits">0</div><div class="lbl">Credits</div></div>
+    <div class="hero-chip"><div class="num" id="h-reviews">0</div><div class="lbl">Reviews</div></div>
+    <div class="hero-chip"><div class="num" id="h-reserved">0</div><div class="lbl">Reserved</div></div>
+  </div>
+</div>
+
+<div class="page-tabs">
+  <button class="tab-btn active" id="tab-browse" onclick="switchTab('browse')">🔍 Browse Books</button>
+  <button class="tab-btn" id="tab-mybooks" onclick="switchTab('mybooks')">📖 My Books</button>
+  <button class="tab-btn" id="tab-foryou" onclick="switchTab('foryou')">✨ For You</button>
+</div>
+
+<!-- BROWSE -->
+<div class="page-content" id="view-browse">
+  <div class="filter-row">
+    <div class="search-wrap"><span class="search-icon">🔍</span><input type="text" id="search" placeholder="Search by title or author…" oninput="renderBooks()"></div>
+    <select class="form-control" id="genre-filter" style="width:auto;min-width:140px" onchange="renderBooks()"><option value="">All Genres</option></select>
+    <select class="form-control" id="avail-filter" style="width:auto;min-width:130px" onchange="renderBooks()">
+      <option value="">All Books</option><option value="available">Available</option><option value="issued">Issued</option>
+    </select>
+  </div>
+  <div class="books-grid" id="books-grid"></div>
+</div>
+
+<!-- MY BOOKS -->
+<div class="page-content" id="view-mybooks" style="display:none">
+  <div class="credits-banner" id="credits-banner"></div>
+  <div class="section-head"><h3>Currently Issued</h3><span class="badge badge-count" id="issued-pill">0</span></div>
+  <div id="issued-list" style="display:flex;flex-direction:column;gap:.7rem"></div>
+  <hr class="divider">
+  <div class="section-head"><h3>Reserved Books</h3><span class="badge" style="background:var(--amber);color:#fff" id="reserved-pill">0</span></div>
+  <div id="reserved-list" style="display:flex;flex-direction:column;gap:.7rem"></div>
+</div>
+
+<!-- FOR YOU -->
+<div class="page-content" id="view-foryou" style="display:none">
+  <div class="section-head"><h3>Based on Your Quiz</h3><span class="badge badge-green">Quiz Picks</span></div>
+  <p class="text-muted mb-1">Books matched to your stated interests</p>
+  <div class="scroll-row" id="quiz-picks"></div>
+  <hr class="divider">
+  <div class="section-head"><h3>Because You Read…</h3><span class="badge badge-green">Smart Picks</span></div>
+  <p class="text-muted mb-1">Curated from your reading history</p>
+  <div class="scroll-row" id="history-picks"></div>
+</div>
+
+<!-- REVIEW MODAL -->
+<div class="modal-bg" id="review-modal">
+  <div class="modal-box">
+    <h3>Write a Review</h3>
+    <p class="modal-sub" id="review-book-name"></p>
+    <div class="form-group">
+      <label>Your Rating</label>
+      <div class="star-picker" id="star-picker">
+        <button class="star-btn" data-v="1">★</button>
+        <button class="star-btn" data-v="2">★</button>
+        <button class="star-btn" data-v="3">★</button>
+        <button class="star-btn" data-v="4">★</button>
+        <button class="star-btn" data-v="5">★</button>
+      </div>
+    </div>
+    <div class="form-group">
+      <label>Your Review</label>
+      <textarea class="form-control" id="review-text" placeholder="Share your thoughts about this book…"></textarea>
+    </div>
+    <div class="modal-actions">
+      <button class="btn btn-ghost" onclick="closeReview()">Cancel</button>
+      <button class="btn btn-green" onclick="submitReview()">Submit & Earn 5 Credits ⭐</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast"></div>
+<script src="/js/app.js"></script>
+<script>
+let user = requireAuth('student');
+let books = [];
+let reviewBookId = null, reviewStars = 0;
+
+injectNavbar(user);
+
+function updateBanner() {
+  const b = document.getElementById('blocked-banner');
+  b.style.display = user.blocked ? 'flex' : 'none';
+}
+
+function updateHero() {
+  document.getElementById('hero-name').textContent = user.name.split(' ')[0];
+  document.getElementById('h-issued').textContent = (user.issued||[]).length;
+  document.getElementById('h-credits').textContent = user.credits;
+  document.getElementById('h-reviews').textContent = Object.keys(user.reviews||{}).length;
+  document.getElementById('h-reserved').textContent = (user.reserved||[]).length;
+}
+
+function switchTab(t) {
+  ['browse','mybooks','foryou'].forEach(v => {
+    document.getElementById('view-'+v).style.display = v===t?'block':'none';
+    document.getElementById('tab-'+v).classList.toggle('active', v===t);
+  });
+  if(t==='mybooks') renderMyBooks();
+  if(t==='foryou') renderForYou();
+  if(t==='browse') renderBooks();
+}
+
+async function loadData() {
+  const d = await api('/api/data');
+  books = d.books;
+  populateGenreFilter();
+  renderBooks();
+}
+
+async function refreshUser() {
+  const r = await api(`/api/student/${user.id}`);
+  if (r.ok) { user = r.user; setUser(user); }
+}
+
+function populateGenreFilter() {
+  const genres = [...new Set(books.map(b=>b.genre))].sort();
+  document.getElementById('genre-filter').innerHTML =
+    '<option value="">All Genres</option>' + genres.map(g=>`<option value="${g}">${g}</option>`).join('');
+}
+
+// ── BROWSE ──────────────────────────────────────────────
+function renderBooks() {
+  const q = (document.getElementById('search').value||'').toLowerCase();
+  const genre = document.getElementById('genre-filter').value;
+  const avail = document.getElementById('avail-filter').value;
+  const filtered = books.filter(b => {
+    if(b.lost) return false;
+    const mq = !q||(b.title.toLowerCase().includes(q)||b.author.toLowerCase().includes(q));
+    const mg = !genre||b.genre===genre;
+    const ma = !avail||(avail==='available'&&!b.issuedBy)||(avail==='issued'&&b.issuedBy);
+    return mq&&mg&&ma;
+  });
+  const grid = document.getElementById('books-grid');
+  if (!filtered.length) { grid.innerHTML='<div class="empty-state" style="grid-column:1/-1"><span class="empty-icon">📭</span><p>No books found</p></div>'; return; }
+  grid.innerHTML = filtered.map(b => bookCardHtml(b)).join('');
+}
+
+function bookCardHtml(b) {
+  const myIssued = (user.issued||[]).includes(b.id);
+  const myReserved = (user.reserved||[]).includes(b.id);
+  const issuedByOther = b.issuedBy && b.issuedBy !== user.id;
+  const reservedByOther = b.reservedBy && b.reservedBy !== user.id;
+  const canReserve = user.credits >= 65 && issuedByOther && !myReserved && !reservedByOther;
+  const isBlocked = user.blocked;
+
+  let badgeStyle = 'background:var(--green-light);color:var(--green-dark)';
+  let badgeText = 'Available';
+  if(myIssued){badgeStyle='background:#e8f0fe;color:var(--blue)';badgeText='Yours';}
+  else if(myReserved){badgeStyle='background:#fff8e1;color:var(--amber)';badgeText='Reserved';}
+  else if(b.issuedBy){badgeStyle='background:#fee2e0;color:var(--red)';badgeText='Issued';}
+
+  let acts = '';
+  if(isBlocked) {
+    acts = `<button class="btn btn-disabled" disabled title="Account blocked">🚫 Blocked</button>`;
+  } else if(myIssued) {
+    acts = `<button class="btn btn-danger" onclick="doReturn('${b.id}')">Return</button>`;
+    if(!(user.reviews||{})[b.id]) acts += `<button class="btn btn-amber" onclick="openReview('${b.id}')">Review</button>`;
+  } else if(myReserved) {
+    acts = `<button class="btn btn-disabled" disabled>Reserved ✓</button>`;
+  } else if(issuedByOther) {
+    if(canReserve) acts = `<button class="btn btn-blue" onclick="doReserve('${b.id}')">🔖 Reserve</button>`;
+    else acts = `<button class="btn btn-disabled" disabled>Unavailable</button>`;
+  } else if((user.issued||[]).length >= 3) {
+    acts = `<button class="btn btn-disabled" disabled>Limit reached</button>`;
+  } else {
+    acts = `<button class="btn btn-green" onclick="doIssue('${b.id}')">📥 Issue</button>`;
+  }
+
+  const dim = (issuedByOther && !myIssued && !myReserved) || isBlocked;
+  return `<div class="book-card${dim?' dim':''}">
+    <div class="book-cover ${genreClass(b.genre)}">
+      ${b.emoji||'📖'}
+      <span class="book-cover-badge" style="${badgeStyle}">${badgeText}</span>
+    </div>
+    <div class="book-body">
+      <div class="book-title">${b.title}</div>
+      <div class="book-author">${b.author}</div>
+      <span class="book-genre-tag">${b.genre}</span>
+      <div class="book-rating">
+        <span class="book-stars-sm">${starsHtml(Math.round(b.rating))}</span>
+        ${b.reviewCount>0?b.rating.toFixed(1)+' · '+b.reviewCount+' reviews':'No reviews yet'}
+      </div>
+      <div class="book-actions">${acts}</div>
+    </div>
+  </div>`;
+}
+
+async function doIssue(id) {
+  const r = await api('/api/issue', { userId:user.id, bookId:id });
+  if (!r.ok) return toast(r.error, 'error');
+  await refreshUser(); updateHero(); updateBanner();
+  toast('Book issued! Collect from the library counter 📚');
+}
+async function doReturn(id) {
+  const b = books.find(x=>x.id===id);
+  await api('/api/return', { userId:user.id, bookId:id });
+  await refreshUser(); updateHero(); updateBanner();
+  toast(`"${b?.title}" returned successfully`);
+  renderMyBooks();
+}
+async function doReserve(id) {
+  const r = await api('/api/reserve', { userId:user.id, bookId:id });
+  if (!r.ok) return toast(r.error, 'error');
+  await refreshUser(); updateHero();
+  toast('Reserved! Will auto-issue when returned 🔖', 'amber');
+}
+async function doCancelReserve(id) {
+  await api('/api/cancel-reserve', { userId:user.id, bookId:id });
+  await refreshUser(); updateHero(); renderMyBooks();
+  toast('Reservation cancelled');
+}
+
+// ── MY BOOKS ────────────────────────────────────────────
+function renderMyBooks() {
+  const pct = Math.min(100, Math.round((user.credits/65)*100));
+  const unlocked = user.credits >= 65;
+  document.getElementById('credits-banner').innerHTML = `
+    <div><div class="credits-label">Your Credits</div><div class="credits-num">${user.credits}</div></div>
+    <div class="credits-bar-outer">
+      <p style="font-size:.75rem;color:rgba(255,255,255,.7);margin-bottom:.4rem">
+        ${unlocked?'🏆 Reserve access unlocked!':'Progress to reserve access (65 credits)'}
+      </p>
+      <div class="credits-bar-track"><div class="credits-bar-fill" style="width:${pct}%"></div></div>
+      <p class="credits-hint">${unlocked?'You can now reserve books that are currently issued':(65-user.credits)+' more credits needed · Earn 5 per review'}</p>
+    </div>`;
+
+  const issued = (user.issued||[]).map(id=>books.find(b=>b.id===id)).filter(Boolean);
+  document.getElementById('issued-pill').textContent = issued.length;
+  document.getElementById('issued-list').innerHTML = !issued.length
+    ? '<div class="empty-state"><span class="empty-icon">📭</span><p>No books currently issued</p></div>'
+    : issued.map(b=>`<div class="issued-item">
+        <div class="issued-icon">${b.emoji||'📖'}</div>
+        <div class="issued-info">
+          <h4>${b.title}</h4>
+          <p>${b.author} · <span class="badge badge-green">${b.genre}</span></p>
+          <span class="issued-note">Collect from the library counter</span>
+        </div>
+        <div class="issued-btns">
+          <button class="btn btn-danger btn-sm" onclick="doReturn('${b.id}')">Return</button>
+          ${!(user.reviews||{})[b.id]?`<button class="btn btn-amber btn-sm" onclick="openReview('${b.id}')">⭐ Review</button>`:'<span class="badge badge-green">✓ Reviewed</span>'}
+        </div>
+      </div>`).join('');
+
+  const reserved = (user.reserved||[]).map(id=>books.find(b=>b.id===id)).filter(Boolean);
+  document.getElementById('reserved-pill').textContent = reserved.length;
+  document.getElementById('reserved-list').innerHTML = !reserved.length
+    ? `<div class="empty-state"><span class="empty-icon">🔖</span><p>${unlocked?'No books reserved':'Earn 65 credits to unlock reservations'}</p></div>`
+    : reserved.map(b=>`<div class="issued-item">
+        <div class="issued-icon">${b.emoji||'📖'}</div>
+        <div class="issued-info">
+          <h4>${b.title}</h4>
+          <p>${b.author} · <span class="badge badge-green">${b.genre}</span></p>
+          <span class="issued-note" style="color:var(--amber)">🔖 Will auto-issue when the current holder returns it</span>
+        </div>
+        <div class="issued-btns">
+          <button class="btn btn-danger btn-sm" onclick="doCancelReserve('${b.id}')">Cancel</button>
+        </div>
+      </div>`).join('');
+}
+
+// ── FOR YOU ─────────────────────────────────────────────
+function renderForYou() {
+  const quizGenres = user.quizGenres||[];
+  const issuedSet = new Set(user.issued||[]);
+  const qPicks = books.filter(b=>!b.lost && quizGenres.some(g=>b.genre===g) && !issuedSet.has(b.id)).sort((a,b)=>b.rating-a.rating).slice(0,12);
+  const histGenres = [...new Set((user.history||[]).map(id=>{const b=books.find(x=>x.id===id);return b?b.genre:null}).filter(Boolean))];
+  const hPicks = books.filter(b=>!b.lost && histGenres.includes(b.genre) && !issuedSet.has(b.id) && !(user.history||[]).includes(b.id)).sort((a,b)=>b.rating-a.rating).slice(0,12);
+  document.getElementById('quiz-picks').innerHTML = !qPicks.length
+    ? '<div class="empty-state"><span class="empty-icon">🎯</span><p>Complete the quiz to get personalised picks</p></div>'
+    : qPicks.map(suggCardHtml).join('');
+  document.getElementById('history-picks').innerHTML = !hPicks.length
+    ? '<div class="empty-state"><span class="empty-icon">📚</span><p>Issue and return books to get smart suggestions</p></div>'
+    : hPicks.map(suggCardHtml).join('');
+}
+
+function suggCardHtml(b) {
+  const avail = !b.issuedBy && !b.lost;
+  return `<div class="sugg-card">
+    <div class="sugg-emoji">${b.emoji||'📖'}</div>
+    <div class="sugg-title">${b.title}</div>
+    <div class="sugg-author">${b.author}</div>
+    <span class="book-genre-tag">${b.genre}</span>
+    <div class="sugg-stars">${starsHtml(Math.round(b.rating))}</div>
+    ${avail && !user.blocked
+      ?`<button class="btn btn-green" onclick="doIssue('${b.id}').then(()=>switchTab('browse'))">Issue →</button>`
+      :`<span class="text-muted" style="font-size:.72rem;margin-top:auto">Unavailable</span>`}
+  </div>`;
+}
+
+// ── REVIEW ──────────────────────────────────────────────
+function openReview(id) {
+  const b = books.find(x=>x.id===id); if(!b) return;
+  reviewBookId=id; reviewStars=0;
+  document.getElementById('review-book-name').textContent=`"${b.title}" by ${b.author}`;
+  document.getElementById('review-text').value='';
+  document.querySelectorAll('.star-btn').forEach(s=>s.classList.remove('lit'));
+  document.getElementById('review-modal').classList.add('open');
+}
+function closeReview() { document.getElementById('review-modal').classList.remove('open'); }
+document.getElementById('star-picker').addEventListener('click', e=>{
+  const btn=e.target.closest('.star-btn'); if(!btn) return;
+  reviewStars=parseInt(btn.dataset.v);
+  document.querySelectorAll('.star-btn').forEach(s=>s.classList.toggle('lit',parseInt(s.dataset.v)<=reviewStars));
+});
+async function submitReview() {
+  if(!reviewStars) return toast('Please select a star rating','error');
+  const text=document.getElementById('review-text').value.trim();
+  if(!text) return toast('Please write a short review','error');
+  await api('/api/review',{userId:user.id,bookId:reviewBookId,stars:reviewStars,text});
+  await refreshUser(); updateHero();
+  closeReview(); renderMyBooks();
+  toast('Review submitted! +5 credits earned ⭐');
+}
+
+// ── WebSocket ────────────────────────────────────────────
+wsConnect();
+wsOn('BOOKS_UPDATE', payload => {
+  books = payload.books;
+  const t = ['browse','mybooks','foryou'].find(t=>document.getElementById('view-'+t).style.display!=='none');
+  if(t==='browse') renderBooks();
+  if(t==='foryou') renderForYou();
+});
+wsOn('USER_UPDATE', async payload => {
+  if(payload.userId === user.id) {
+    await refreshUser(); updateHero(); updateBanner();
+    const t = ['browse','mybooks','foryou'].find(t=>document.getElementById('view-'+t).style.display!=='none');
+    if(t==='mybooks') renderMyBooks();
+    if(t==='foryou') renderForYou();
+    if(t==='browse') renderBooks();
+  }
+});
+
+updateBanner(); updateHero(); loadData();
+</script>
+</body>
+</html>

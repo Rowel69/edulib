@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>EduLib — Book Quiz</title>
+<link rel="stylesheet" href="/css/style.css">
+<style>
+body{background:linear-gradient(135deg,var(--green-dark) 0%,var(--green-mid) 100%);min-height:100vh;display:flex;align-items:center;justify-content:center;padding:1.5rem}
+.quiz-shell{background:#fff;border-radius:var(--radius-xl);padding:2.5rem;max-width:580px;width:100%;box-shadow:var(--shadow-xl)}
+.quiz-top{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:1.75rem}
+.quiz-top h2{font-size:1.35rem;color:var(--green-dark);margin-bottom:.2rem}
+.quiz-top p{font-size:.82rem;color:var(--text2)}
+.progress-dots{display:flex;gap:.4rem;margin-bottom:1.75rem}
+.dot{height:6px;flex:1;border-radius:3px;background:var(--gray3);transition:.35s}
+.dot.done{background:var(--green)}
+.dot.active{background:var(--green-accent)}
+.quiz-q{font-size:1.15rem;font-family:'Playfair Display',serif;color:var(--text);margin-bottom:1.25rem;line-height:1.45}
+.opts{display:flex;flex-direction:column;gap:.55rem;margin-bottom:1.75rem}
+.opt{padding:.85rem 1.1rem;border:2px solid var(--gray3);border-radius:var(--radius);cursor:pointer;font-family:'DM Sans',sans-serif;font-size:.93rem;text-align:left;background:#fff;transition:.15s;color:var(--text)}
+.opt:hover{border-color:var(--green-mid);background:var(--green-pale)}
+.opt.selected{border-color:var(--green);background:var(--green-light);color:var(--green-dark);font-weight:500}
+.quiz-nav{display:flex;justify-content:space-between;align-items:center}
+.step-label{font-size:.78rem;color:var(--text3);font-weight:500}
+</style>
+</head>
+<body>
+<div class="quiz-shell">
+  <div class="quiz-top">
+    <div>
+      <h2>📖 Book Preference Quiz</h2>
+      <p>Takes 1 minute · Helps us recommend the right books for you</p>
+    </div>
+    <button class="btn btn-ghost btn-sm" onclick="skipQuiz()">Skip Quiz</button>
+  </div>
+  <div class="progress-dots" id="dots"></div>
+  <div id="quiz-body"></div>
+</div>
+<div id="toast"></div>
+<script src="/js/app.js"></script>
+<script>
+const user = requireAuth('student');
+if (user && user.quizDone) window.location.href = '/pages/dashboard.html';
+
+const QUIZ = [
+  {q:"What kind of world do you prefer to read about?",opts:[["🌍 Our real world — history & facts","History,Biography,Social Studies"],["🌌 Outer space & the future","Science Fiction,Science"],["🏰 Magic, fantasy & myth","Fantasy"],["🕵️ Crime, secrets & mysteries","Mystery"]]},
+  {q:"What do you love most in a book?",opts:[["💡 Learning something new","Science,Self-Help,Philosophy"],["🔥 Thrilling action & suspense","Adventure,Science Fiction"],["❤️ Deep emotions & relationships","Fiction,English Literature"],["📚 Classic school literature","English Literature,Fiction"]]},
+  {q:"Pick your reading mood:",opts:[["🧘 Calm & reflective","Biography,Philosophy,Self-Help"],["⚡ Fast-paced page-turner","Science Fiction,Mystery"],["🌿 Learning about life & the world","History,Science,Biology"],["🔢 Study & exam prep","Mathematics,Physics,CBSE Guide"]]},
+  {q:"Which subject interests you most?",opts:[["🔢 Maths & Physics","Mathematics,Physics,CBSE Guide"],["🧪 Chemistry & Biology","Chemistry,Biology,Science"],["🌐 History & Social Studies","History,Social Studies,Biography"],["📖 English & Literature","English Literature,Fiction"]]},
+  {q:"What kind of main character appeals to you?",opts:[["🦸 A hero on an epic quest","Fantasy,Adventure"],["🔍 A brilliant mind solving puzzles","Mystery,Science"],["🧑‍🚀 An explorer pushing limits","Science Fiction,Adventure"],["👤 An ordinary person in extraordinary times","Fiction,Biography,History"]]}
+];
+
+let step = 0, answers = {};
+
+function render() {
+  document.getElementById('dots').innerHTML = QUIZ.map((_,i) =>
+    `<div class="dot ${i < step ? 'done' : i === step ? 'active' : ''}"></div>`).join('');
+  const q = QUIZ[step];
+  document.getElementById('quiz-body').innerHTML = `
+    <div class="step-label">Question ${step+1} of ${QUIZ.length}</div>
+    <p class="quiz-q" style="margin-top:.5rem">${q.q}</p>
+    <div class="opts">${q.opts.map((o,i) =>
+      `<button class="opt ${answers[step]===i?'selected':''}" onclick="pick(${i})">${o[0]}</button>`).join('')}</div>
+    <div class="quiz-nav">
+      <button class="btn btn-ghost btn-sm" onclick="skipQuiz()">Skip Quiz</button>
+      <button class="btn btn-green" onclick="next()" ${answers[step]===undefined?'disabled':''}>
+        ${step === QUIZ.length-1 ? 'Finish →' : 'Next →'}
+      </button>
+    </div>`;
+}
+
+function pick(i) { answers[step] = i; render(); }
+function next() {
+  if (answers[step] === undefined) return;
+  if (step === QUIZ.length-1) { finish(); return; }
+  step++; render();
+}
+
+async function finish() {
+  const genreSet = new Set();
+  Object.entries(answers).forEach(([qi,oi]) => {
+    QUIZ[qi].opts[oi][1].split(',').forEach(g => genreSet.add(g.trim()));
+  });
+  const genres = [...genreSet];
+  await api('/api/quiz', { userId: user.id, quizGenres: genres });
+  const fresh = await api(`/api/student/${user.id}`);
+  if (fresh.ok) setUser(fresh.user);
+  toast('Quiz done! Books curated for you ✨');
+  setTimeout(() => window.location.href = '/pages/dashboard.html', 900);
+}
+
+async function skipQuiz() {
+  await api('/api/quiz', { userId: user.id, quizGenres: [] });
+  const fresh = await api(`/api/student/${user.id}`);
+  if (fresh.ok) setUser(fresh.user);
+  window.location.href = '/pages/dashboard.html';
+}
+
+render();
+</script>
+</body>
+</html>
