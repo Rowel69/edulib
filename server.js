@@ -300,7 +300,7 @@ wss.on('connection', ws => {
 
 // ── Boot ──────────────────────────────────────────────────
 initDB();
-const PORT = 3000;
+const PORT = process.env.PORT || 3000;
 server.listen(PORT, '0.0.0.0', () => {
   console.log(`\n🚀 EduLib running at http://localhost:${PORT}`);
   console.log(`📡 Real-time sync active via WebSocket\n`);
